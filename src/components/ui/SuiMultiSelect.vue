@@ -1,307 +1,397 @@
 <template>
-    <div class="sui-field-group" :class="{ 'sui-field-group--invalid': showError }">
-        <label :for="uuid" class="sui-input-label">
+    <div class="sui-field-group" :class="{ 'sui-field-group--invalid': showError }" @keydown.escape.stop="close(true)">
+        <label :id="`${uuid}-label`" :for="uuid" class="sui-input-label">
             {{ label }}
-            <span v-if="isRequired" class="sui-field-required" aria-hidden="true">*</span>
+            <span v-if="required" class="sui-field-required" aria-hidden="true">*</span>
         </label>
 
-        <div class="sui-input-wrapper">
-            <MultiSelect v-bind="$attrs" :id="uuid" ref="selectRef" v-model="model" :unstyled="true" :show-clear="false"
-                :pt="ptConfig" :aria-invalid="showError ? 'true' : 'false'"
-                :aria-describedby="showError ? `${uuid}-error` : (hint ? `${uuid}-hint` : undefined)"
-                @change="clearErrorOnChange">
-                <template v-for="(_, name) in $slots" #[name]="slotData">
-                    <slot :name="name" v-bind="slotData" />
-                </template>
+        <div ref="wrapperRef" class="sui-input-wrapper">
+            <div :id="uuid" ref="triggerRef" role="combobox" class="sui-picker sui-multiselect" :class="{
+                'sui-picker--open': isOpen,
+                'sui-picker--disabled': disabled,
+                'sui-multiselect--open': isOpen,
+                'sui-multiselect--disabled': disabled,
+            }" :tabindex="disabled ? -1 : 0" :aria-labelledby="`${uuid}-label`"
+                :aria-expanded="isOpen ? 'true' : 'false'" aria-haspopup="listbox" :aria-multiselectable="'true'"
+                :aria-controls="listboxId" :aria-activedescendant="activeOptionId"
+                :aria-disabled="disabled ? 'true' : 'false'" :aria-invalid="showError ? 'true' : 'false'"
+                :aria-describedby="ariaDescribedBy" v-bind="$attrs" @click="toggle" @keydown="onTriggerKeydown">
+                <div class="sui-multiselect-display-container">
+                    <div class="sui-multiselect-display" :class="{ 'is-placeholder': selectedOptions.length === 0 }">
+                        <slot name="value" :values="selectedOptions" :placeholder="placeholder">
+                            <template v-if="selectedOptions.length > 0">
+                                <SuiChip v-for="(item, idx) in selectedOptions" :key="idx" :label="getLabel(item)"
+                                    :removable="!disabled" :disabled="disabled" @click.stop
+                                    @remove="toggleOption(item, idx)" />
+                            </template>
+                            <span v-else>{{ placeholder }}</span>
+                        </slot>
+                    </div>
+                </div>
 
-                <template #dropdownicon>
-                    <SuiIcon shape="arr_1down" size="10" />
-                </template>
-                <template #itemcheckboxicon>
-                    <SuiIcon shape="accept" size="10" />
-                </template>
-                <template #headercheckboxicon>
-                    <SuiIcon shape="accept" size="10" />
-                </template>
-            </MultiSelect>
+                <span class="sui-picker-dropdown sui-multiselect-dropdown" aria-hidden="true">
+                    <slot name="dropdownicon" :is-open="isOpen">
+                        <SuiIcon shape="arr_1down" size="10" />
+                    </slot>
+                </span>
+            </div>
         </div>
 
         <span v-if="showError" :id="`${uuid}-error`" class="sui-input-error-message">
             {{ internalError }}
         </span>
-        <span v-if="!showError && hint !== ''" :id="`${uuid}-hint`" class="sui-input-hint">
+        <span v-else-if="hint !== ''" :id="`${uuid}-hint`" class="sui-input-hint">
             {{ hint }}
         </span>
+
+        <Teleport to="body">
+            <div v-if="isOpen" ref="floatingRef" class="sui-picker-overlay sui-multiselect-overlay"
+                :style="floatingStyles">
+                <FocusTrap :active="isOpen" :focus-trap-options="focusTrapOptions">
+                    <div class="sui-multiselect-trap-content" @keydown="onOverlayKeydown">
+                        <div v-if="filter || showToggleAll" class="sui-picker-filter-box sui-multiselect-header"
+                            @click.stop>
+                            <button v-if="showToggleAll" ref="toggleAllButtonRef" type="button"
+                                class="sui-multiselect-toggle-all"
+                                :aria-pressed="allFilteredSelected ? 'true' : 'false'"
+                                :aria-label="allFilteredSelected ? 'Alle Einträge abwählen' : 'Alle Einträge auswählen'"
+                                @click="toggleAllFiltered">
+                                <span class="sui-multiselect-checkbox-box"
+                                    :class="{ 'is-checked': allFilteredSelected }" aria-hidden="true">
+                                    <SuiIcon v-if="allFilteredSelected" shape="accept" size="10" />
+                                </span>
+                            </button>
+
+                            <div v-if="filter" class="sui-multiselect-filter-wrapper">
+                                <input ref="filterInputRef" v-model="searchQuery" type="text"
+                                    class="sui-picker-filter-field sui-multiselect-filter-field"
+                                    :placeholder="filterPlaceholder" :aria-label="filterPlaceholder"
+                                    @keydown="onFilterKeydown" />
+                            </div>
+                        </div>
+
+                        <ul :id="listboxId" ref="listRef" role="listbox" tabindex="0" aria-multiselectable="true"
+                            class="sui-picker-list sui-multiselect-list" :aria-labelledby="`${uuid}-label`"
+                            :aria-activedescendant="activeOptionId" @focus="onListFocus" @keydown="onListKeydown">
+                            <li v-for="(option, index) in filteredOptions" :key="index" :id="`${uuid}-opt-${index}`"
+                                role="option" class="sui-picker-option sui-multiselect-option" :class="{
+                                    'sui-picker-option--selected': isSelected(option),
+                                    'sui-picker-option--focused': activeIndex === index,
+                                    'sui-multiselect-option--selected': isSelected(option),
+                                    'sui-multiselect-option--focused': activeIndex === index,
+                                }" :aria-selected="isSelected(option) ? 'true' : 'false'"
+                                @click.stop="toggleOption(option, index)" @mousemove="activeIndex = index">
+                                <span class="sui-multiselect-checkbox-box" :class="{ 'is-checked': isSelected(option) }"
+                                    aria-hidden="true">
+                                    <SuiIcon v-if="isSelected(option)" shape="accept" size="10" />
+                                </span>
+
+                                <slot name="option" :option="option" :index="index" :selected="isSelected(option)">
+                                    <span>{{ getLabel(option) }}</span>
+                                </slot>
+                            </li>
+
+                            <li v-if="filteredOptions.length === 0" class="sui-picker-empty sui-multiselect-empty">
+                                <slot name="empty" :query="searchQuery">
+                                    {{ emptyMessage }}
+                                </slot>
+                            </li>
+                        </ul>
+
+                        <div v-if="$slots.footer" class="sui-picker-footer sui-multiselect-footer" @click.stop>
+                            <slot name="footer" :close="() => close(true)" />
+                        </div>
+                    </div>
+                </FocusTrap>
+            </div>
+        </Teleport>
     </div>
 </template>
 
 <script setup>
-import { ref, computed, useId, inject, onMounted, onBeforeUnmount } from 'vue';
-import MultiSelect from 'primevue/multiselect';
-import SuiIcon from './SuiIcon.vue';
+import { ref, computed } from 'vue'
+import { FocusTrap } from 'focus-trap-vue'
+import SuiIcon from './SuiIcon.vue'
+import SuiChip from './SuiChip.vue'
+import { useSelectBase } from './../../composables'
 
 defineOptions({
     name: 'SuiMultiSelect',
     isSuiFormField: true,
-    inheritAttrs: false
-});
+    inheritAttrs: false,
+})
 
 const props = defineProps({
     label: { type: String, required: true },
+    options: { type: Array, default: () => [] },
+    optionLabel: { type: [String, Function], default: 'label' },
+    optionValue: { type: [String, Function], default: null },
+    placeholder: { type: String, default: '' },
     required: { type: Boolean, default: false },
+    disabled: { type: Boolean, default: false },
     hint: { type: String, default: '' },
-});
+    filter: { type: Boolean, default: false },
+    filterPlaceholder: { type: String, default: 'Suchen...' },
+    emptyMessage: { type: String, default: 'Keine Einträge gefunden.' },
+    showToggleAll: { type: Boolean, default: true },
+})
 
-const uuid = useId();
-const selectRef = ref(null);
+const model = defineModel({ default: () => [] })
+const emit = defineEmits(['change', 'open', 'close'])
 
-const model = defineModel({ default: () => [] });
-const internalError = ref('');
-const wasValidated = ref(false);
+const toggleAllButtonRef = ref(null)
 
-const showError = computed(() => wasValidated.value && !!internalError.value);
-const isRequired = computed(() => props.required);
-
-const formContext = inject('SuiFormContext', null);
-
-const ptConfig = computed(() => ({
-    root: ({ state, props: sProps }) => ({
-        class: [
-            'sui-multiselect',
-            { 'sui-multiselect--open': state.overlayVisible },
-            { 'sui-multiselect--error': showError.value },
-            { 'sui-multiselect--disabled': sProps.disabled },
-        ],
-    }),
-    labelContainer: { class: 'sui-multiselect-display-container' },
-    label: { class: 'sui-multiselect-display' },
-    dropdown: { class: 'sui-multiselect-dropdown' },
-    overlay: { class: 'sui-multiselect-overlay' },
-    list: { class: 'sui-multiselect-list' },
-    option: ({ context }) => ({
-        class: [
-            'sui-multiselect-option',
-            { 'sui-multiselect-option--selected': context.selected },
-            { 'sui-multiselect-option--focused': context.focused },
-            { 'sui-multiselect-option--disabled': context.disabled },
-        ],
-    }),
-    header: { class: 'sui-multiselect-header' },
-    emptyMessage: { class: 'sui-multiselect-empty' },
-
-    pcFilterContainer: {
-        root: { class: 'sui-multiselect-filter-wrapper' }
-    },
-    pcFilter: {
-        root: { class: 'sui-multiselect-filter-field' }
-    },
-    pcFilterIconContainer: {
-        root: { class: 'sui-multiselect-filter-icon-zone' }
-    },
-
-    pcHeaderCheckbox: {
-        root: ({ context }) => ({
-            class: [
-                'sui-multiselect-checkbox',
-                { 'sui-multiselect-checkbox--checked': context.checked }
-            ]
-        })
-    },
-    pcOptionCheckbox: {
-        root: ({ context }) => ({
-            class: [
-                'sui-multiselect-checkbox',
-                { 'sui-multiselect-checkbox--checked': context.checked }
-            ]
-        })
-    },
-
-    pcChip: {
-        root: { class: 'sui-multiselect-chip' }
-    }
-}));
-
-const validateField = () => {
-    internalError.value = '';
-
-    if (props.required) {
-        const isEmpty = model.value === undefined || model.value === null || model.value === '' || (Array.isArray(model.value) && model.value.length === 0);
-        if (isEmpty) {
-            internalError.value = 'Wählen Sie mindestens eine Option aus.';
-            return false;
+const {
+    uuid,
+    listboxId,
+    wrapperRef,
+    triggerRef,
+    floatingRef,
+    filterInputRef,
+    listRef,
+    isOpen,
+    searchQuery,
+    activeIndex,
+    internalError,
+    showError,
+    ariaDescribedBy,
+    floatingStyles,
+    getLabel,
+    getValue,
+    filteredOptions,
+    activeOptionId,
+    moveActiveIndex,
+    open,
+    close,
+    toggle,
+    clearErrorIfValidated,
+} = useSelectBase(props, model, emit, {
+    isEmpty: (val) => !Array.isArray(val) || val.length === 0,
+    emptyErrorMessage: 'Wählen Sie mindestens eine Option aus.',
+    onOpenFocus: ({ filterInputRef, listRef }) => {
+        if (props.filter && filterInputRef.value) {
+            filterInputRef.value.focus()
+        } else if (listRef.value) {
+            listRef.value.focus()
         }
-    }
-
-    return true;
-};
-
-const clearErrorOnChange = () => {
-    if (wasValidated.value) {
-        reset();
-    }
-};
-
-const reset = () => {
-    internalError.value = '';
-};
-
-const formInterface = {
-    label: props.label,
-    validate: () => {
-        wasValidated.value = true;
-        return validateField();
     },
-    getError: () => internalError.value,
-    focus: () => {
-        selectRef.value?.$el?.querySelector('[role="combobox"]')?.focus() || selectRef.value?.$el?.focus();
-    },
-    reset
-};
+})
 
-onMounted(() => formContext?.registerField(formInterface));
-onBeforeUnmount(() => formContext?.unregisterField(formInterface));
-</script>
+const focusTrapOptions = {
+    escapeDeactivates: false,
+    clickOutsideDeactivates: true,
+    returnFocusOnDeactivate: false,
+    fallbackFocus: () => listRef.value || toggleAllButtonRef.value || floatingRef.value,
+}
 
-<style lang="scss">
-.sui-field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-width: 43em;
-    margin-bottom: 1em;
+const currentValues = computed(() => (Array.isArray(model.value) ? model.value : []))
 
-    .sui-input-label {
-        font-weight: 600;
-        font-size: 14px;
-        color: var(--color--font-primary);
+const isSelected = (option) => {
+    const target = getValue(option)
+    return currentValues.value.some((item) => item === target)
+}
 
-        .sui-field-required {
-            color: var(--color--danger, #b91c1c);
-            margin-left: 2px;
-        }
+const selectedOptions = computed(() => {
+    return props.options.filter((option) => isSelected(option))
+})
+
+const allFilteredSelected = computed(() => {
+    if (filteredOptions.value.length === 0) return false
+    return filteredOptions.value.every((option) => isSelected(option))
+})
+
+const commitSelection = (nextValues) => {
+    model.value = nextValues
+    clearErrorIfValidated()
+    emit('change', {
+        value: nextValues,
+        options: props.options.filter((option) => nextValues.includes(getValue(option))),
+    })
+}
+
+const toggleOption = (option, index) => {
+    if (props.disabled || option == null) return
+    if (typeof index === 'number') {
+        activeIndex.value = index
     }
 
-    .sui-input-hint {
-        font-size: 12px;
-        color: var(--color--font-secondary);
-        margin-top: 2px;
-    }
+    const val = getValue(option)
+    const exists = currentValues.value.some((item) => item === val)
+    const nextValues = exists
+        ? currentValues.value.filter((item) => item !== val)
+        : [...currentValues.value, val]
 
-    .sui-input-error-message {
-        font-size: 12px;
-        color: var(--color--danger, #b91c1c);
-        margin-top: 2px;
-    }
+    commitSelection(nextValues)
+}
 
-    &.sui-field-group--invalid {
-        .sui-input {
-            border-color: var(--color--danger, #b91c1c);
-            background-color: var(--color--danger-surface, #fef2f2);
+const toggleAllFiltered = () => {
+    if (props.disabled) return
+    const filteredVals = filteredOptions.value.map((option) => getValue(option))
+
+    if (allFilteredSelected.value) {
+        const nextValues = currentValues.value.filter((item) => !filteredVals.includes(item))
+        commitSelection(nextValues)
+    } else {
+        const merged = new Set([...currentValues.value, ...filteredVals])
+        commitSelection(Array.from(merged))
+    }
+}
+
+const onTriggerKeydown = async (event) => {
+    if (props.disabled) return
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+        event.preventDefault()
+        if (!isOpen.value) await open()
+    }
+}
+
+const onFilterKeydown = async (event) => {
+    if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        await moveActiveIndex(1)
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        await moveActiveIndex(-1)
+    } else if (event.key === 'Enter') {
+        event.preventDefault()
+        if (activeIndex.value >= 0 && filteredOptions.value[activeIndex.value]) {
+            toggleOption(filteredOptions.value[activeIndex.value], activeIndex.value)
         }
     }
 }
 
-.sui-multiselect {
-    display: inline-flex;
-    height: 32px;
-    background: #fff;
-    border: 1px solid var(--color--content-box-border, #d0d2d3);
-    border-radius: 4px;
-    cursor: pointer;
-    align-items: stretch;
-    width: 100%;
-
-    &:hover:not(.sui-multiselect--disabled) {
-        border-color: #69767f;
+const onListFocus = () => {
+    if (filteredOptions.value.length > 0 && activeIndex.value < 0) {
+        activeIndex.value = 0
     }
+}
 
-    &:focus-within,
-    &.p-focus {
-        border-color: #69767f;
-        outline: none;
-    }
-
-    * {
-
-        &:focus,
-        &:focus-visible {
-            outline: none !important;
+const onListKeydown = async (event) => {
+    if (props.disabled) return
+    if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        await moveActiveIndex(1)
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        await moveActiveIndex(-1)
+    } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        if (activeIndex.value >= 0 && filteredOptions.value[activeIndex.value]) {
+            toggleOption(filteredOptions.value[activeIndex.value], activeIndex.value)
         }
     }
+}
 
-    &--open {
-        border-color: var(--color--highlight, #28497c);
+const onOverlayKeydown = (event) => {
+    if (!props.showToggleAll || filteredOptions.value.length === 0) return
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        toggleAllFiltered()
     }
+}
+</script>
+<style lang="scss">
+$sui-multiselect-display-padding-block: var(--comp-form-spacing-option-v);
+$sui-multiselect-display-padding-inline: var(--comp-form-spacing-field-padding-h);
+$sui-multiselect-display-line-height: var(--comp-form-text-line-height-default);
+$sui-multiselect-display-font-size: var(--comp-form-text-size-default);
+$sui-multiselect-display-color: var(--comp-form-color-text-default);
+$sui-multiselect-display-gap: var(--comp-form-spacing-group-gap);
+$sui-multiselect-placeholder-color: var(--comp-form-color-text-subtle);
+$sui-multiselect-toggle-padding: var(--comp-form-spacing-option-v);
+$sui-multiselect-toggle-radius: var(--comp-form-border-radius-control);
+$sui-multiselect-focus-outline-width: 2px;
+$sui-multiselect-focus-outline-style: solid;
+$sui-multiselect-focus-outline-color: var(--comp-form-color-outline-focus);
+$sui-multiselect-checkbox-size: var(--comp-form-text-size-default);
+$sui-multiselect-checkbox-border-width: var(--comp-form-border-width-default);
+$sui-multiselect-checkbox-border-style: var(--comp-form-border-style-default);
+$sui-multiselect-checkbox-border-color: var(--comp-form-color-border-default);
+$sui-multiselect-checkbox-bg: var(--comp-form-color-bg-field);
+$sui-multiselect-checkbox-radius: var(--comp-form-border-radius-control);
+$sui-multiselect-checkbox-color: var(--comp-form-color-border-focus);
+$sui-multiselect-checkbox-checked-border-color: var(--comp-form-color-border-focus);
+$sui-multiselect-option-gap: calc(var(--comp-form-spacing-group-gap) * 2);
+$sui-multiselect-option-selected-bg: var(--comp-form-color-bg-option-selected-subtle);
+$sui-multiselect-option-selected-weight: var(--comp-form-text-weight-option-selected-subtle);
 
-    &--disabled {
-        background: var(--color--gray-6, #f1f2f3);
-        cursor: not-allowed;
-        opacity: 0.6;
-    }
+.sui-multiselect {
+    min-height: 32px;
 
     &-display-container {
         display: flex;
         align-items: center;
         flex: 1;
+        min-width: 0;
         overflow: hidden;
     }
 
     &-display {
-        padding: 0 12px;
-        font-size: 14px;
-        line-height: 30px;
-        color: var(--color--font-primary, #333);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        flex: 1;
+        min-width: 0;
+        padding: $sui-multiselect-display-padding-block $sui-multiselect-display-padding-inline;
+        font-size: $sui-multiselect-display-font-size;
+        line-height: $sui-multiselect-display-line-height;
+        color: $sui-multiselect-display-color;
         display: flex;
         align-items: center;
-        gap: 4px;
-        flex-wrap: nowrap;
+        gap: $sui-multiselect-display-gap;
+        flex-wrap: wrap;
 
-        &.p-placeholder {
-            color: #7d7f80;
+        &.is-placeholder {
+            color: $sui-multiselect-placeholder-color;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex-wrap: nowrap;
         }
-    }
-
-    &-dropdown {
-        width: 2em;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        color: var(--color--highlight);
-    }
-
-    &-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        background: var(--color--gray-5, #f8f9fa);
-        border: 1px solid var(--color--gray-20, #e1e3e4);
-        padding: 0 6px;
-        height: 22px;
-        border-radius: 3px;
-        font-size: 12px;
-        color: var(--color--font-primary, #333);
-        white-space: nowrap;
     }
 }
 
 .sui-multiselect-overlay {
-    background: #fff;
-    border: 1px solid var(--color--highlight, #28497c);
-    border-radius: 0 0 4px 4px;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-    z-index: 3000;
-    margin-top: -3px;
+    .sui-multiselect-trap-content {
+        width: 100%;
+    }
 
     .sui-multiselect-header {
-        padding: 8px;
-        background: #fff;
-        border-bottom: 1px solid var(--color--content-box-border, #d0d2d3);
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
+    }
+
+    .sui-multiselect-toggle-all {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: $sui-multiselect-toggle-padding;
+        margin: 0;
+        background: transparent;
+        border: none;
+        border-radius: $sui-multiselect-toggle-radius;
+        cursor: pointer;
+        flex-shrink: 0;
+
+        &:focus-visible {
+            outline: $sui-multiselect-focus-outline-width $sui-multiselect-focus-outline-style $sui-multiselect-focus-outline-color;
+            outline-offset: 1px;
+        }
+    }
+
+    .sui-multiselect-checkbox-box {
+        width: $sui-multiselect-checkbox-size;
+        height: $sui-multiselect-checkbox-size;
+        border: $sui-multiselect-checkbox-border-width $sui-multiselect-checkbox-border-style $sui-multiselect-checkbox-border-color;
+        background-color: $sui-multiselect-checkbox-bg;
+        border-radius: $sui-multiselect-checkbox-radius;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        color: $sui-multiselect-checkbox-color;
+
+        &.is-checked {
+            border-color: $sui-multiselect-checkbox-checked-border-color;
+        }
     }
 
     .sui-multiselect-filter-wrapper {
@@ -309,127 +399,24 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         display: flex;
         align-items: center;
         flex: 1;
-
-        .sui-multiselect-filter-field {
-            width: 100%;
-            padding: 8px 32px 8px 8px;
-            border: 1px solid var(--color--content-box-border, #d0d2d3);
-            border-radius: 4px;
-            font-size: 14px;
-            outline: none;
-            background: #fff;
-            color: var(--color--font-primary, #333);
-            transition: border-color 0.15s ease-in-out;
-
-            &:focus {
-                border-color: var(--color--highlight, #28497c);
-            }
-        }
-
-        .sui-multiselect-filter-icon-zone {
-            position: absolute;
-            right: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            pointer-events: none;
-            color: var(--color--font-secondary, #7d7f80);
-
-            .p-icon {
-                width: 14px;
-                height: 14px;
-            }
-        }
     }
 
     .sui-multiselect-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        max-height: 250px;
-        overflow-y: auto;
+        &:focus-visible {
+            outline: $sui-multiselect-focus-outline-width $sui-multiselect-focus-outline-style $sui-multiselect-focus-outline-color;
+            outline-offset: -2px;
+        }
     }
 
     .sui-multiselect-option {
-        padding: 8px;
-        font-size: 14px;
-        cursor: pointer;
-        color: var(--color--font-primary, #333);
         display: flex;
         align-items: center;
-        gap: 8px;
-        transition: background-color 0.1s ease;
-        position: relative;
-
-        &--focused {
-            background: #e7ebf1;
-        }
+        gap: $sui-multiselect-option-gap;
 
         &--selected {
-            background: #f4f6f9;
-            font-weight: 600;
+            background-color: $sui-multiselect-option-selected-bg;
+            font-weight: $sui-multiselect-option-selected-weight;
         }
-
-        &--disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-            background: none !important;
-        }
-
-        &:hover:not(.sui-multiselect-option--disabled) {
-            background: #e7ebf1;
-        }
-    }
-
-    .sui-multiselect-empty {
-        padding: 8px 12px;
-        font-size: 13px;
-        color: #7d7f80;
-        font-style: italic;
-    }
-}
-
-.sui-multiselect-checkbox {
-    position: relative;
-    width: 14px;
-    height: 14px;
-    border: 1px solid var(--color--content-box-border, #d0d2d3);
-    background: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: transparent;
-    transition: background-color 0.1s, border-color 0.1s;
-    flex-shrink: 0;
-
-    &--checked {
-        border-color: var(--color--highlight, #28497c);
-        color: var(--color--highlight, #28497c);
-    }
-
-    [data-pc-section="box"] {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
-    }
-
-    input[type="checkbox"] {
-        position: absolute;
-        cursor: pointer;
-        appearance: none;
-        padding: 0;
-        margin: 0;
-        opacity: 0;
-        z-index: 1;
-        outline: none;
-        border: none;
-
-        top: -12px;
-        left: -12px;
-        width: calc(100% + 24px);
-        height: calc(100% + 24px);
     }
 }
 </style>

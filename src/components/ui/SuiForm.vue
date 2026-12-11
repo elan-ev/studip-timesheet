@@ -30,7 +30,7 @@
 
 <script setup>
 import { ref, provide, nextTick, computed, watch, useSlots } from 'vue';
-import { useSlotFilter } from '../../composables/useSlotFilter';
+import { useSlotFilter } from '../../composables';
 
 const emit = defineEmits(['submit', 'reset', 'update:error']);
 

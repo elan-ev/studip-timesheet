@@ -30,7 +30,7 @@
                 class="sui-button--icon-loading" 
             />
             <slot v-else name="icon-before">
-                <StudipIcon 
+                <SuiIcon 
                     v-if="icon && (iconPos === 'left' || square)" 
                     :shape="icon" 
                     :size="iconSize" 
@@ -53,7 +53,7 @@
             class="sui-button--visual sui-button--visual-right"
         >
             <slot name="icon-after">
-                <StudipIcon 
+                <SuiIcon 
                     v-if="icon && iconPos === 'right'" 
                     :shape="icon" 
                     :size="iconSize" 
@@ -67,7 +67,7 @@
 
 <script setup>
 import { inject, computed } from 'vue'
-import StudipIcon from './StudipIcon.vue'
+import SuiIcon from './SuiIcon.vue'
 import SuiProgressSpinner from './SuiProgressSpinner.vue'
 
 const props = defineProps({

@@ -6,13 +6,13 @@
         </div>
         
         <div class="sui-state-visual-icon-wrapper">
-            <StudipIcon :shape="iconName" size="128" class="sui-state-visual-icon" />
+            <SuiIcon :shape="iconName" size="128" class="sui-state-visual-icon" />
         </div>
     </div>
 </template>
 
 <script setup>
-import StudipIcon from './StudipIcon.vue';
+import SuiIcon from './SuiIcon.vue';
 
 defineProps({
     type: {

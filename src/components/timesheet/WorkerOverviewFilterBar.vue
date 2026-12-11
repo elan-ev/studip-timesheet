@@ -11,7 +11,7 @@
         <div class="context-menu__section-group">
           <button class="context-menu__entry">
             <div class="context-menu__entry-content">
-              <StudipIcon shape="accept" class="context-menu__entry-icon" />
+              <SuiIcon shape="accept" class="context-menu__entry-icon" />
               <div class="context-menu__entry-texts">
                 <span class="context-menu__entry-label">{{ $gettext('Alle auswählen') }}</span>
               </div>
@@ -22,7 +22,7 @@
           <template v-for="contract in dummyContracts" :key="contract.id">
             <button class="context-menu__entry">
               <div class="context-menu__entry-content">
-                <StudipIcon shape="checkbox-checked" class="context-menu__entry-icon" />
+                <SuiIcon shape="checkbox-checked" class="context-menu__entry-icon" />
                 <div class="context-menu__entry-texts">
                   <span class="context-menu__entry-label">{{ contract.label }}</span>
                 </div>
@@ -38,7 +38,7 @@
 import { computed } from 'vue'
 import SuiChip from '../ui/SuiChip.vue'
 import StudipContextMenu from '../ui/StudipContextMenu.vue'
-import StudipIcon from '../ui/StudipIcon.vue'
+import SuiIcon from '../ui/SuiIcon.vue'
 
 const props = defineProps({
   contracts: {

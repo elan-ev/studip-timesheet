@@ -1,12 +1,5 @@
 <template>
     <div class="admin-overview">
-        <header class="admin-overview__header">
-            <h1>{{ $gettext('Zeiterfassung') }}</h1>
-            <p class="admin-overview__intro">
-                {{ $gettext('Wählen Sie einen Bereich aus, um Verträge und Stundennachweise zu prüfen oder Benutzerberechtigungen zu verwalten.') }}
-            </p>
-        </header>
-
         <nav class="admin-overview__grid" :aria-label="$gettext('Verwaltungsbereiche')">
             <router-link
                 :to="{ name: 'admin-contracts-overview' }"

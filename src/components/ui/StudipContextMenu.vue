@@ -33,7 +33,7 @@
                     <div v-if="title" class="context-menu__menu-title">
                         <span>{{ title }}</span>
                         <button @click="close">
-                            <StudipIcon shape="decline" :size="20" />
+                            <SuiIcon shape="decline" :size="20" />
                         </button>
                     </div>
                     <slot name="content" />
@@ -45,7 +45,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
-import StudipIcon from './StudipIcon.vue';
+import SuiIcon from './SuiIcon.vue';
 
 const props = defineProps({
     title: {

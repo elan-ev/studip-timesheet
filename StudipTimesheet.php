@@ -36,6 +36,7 @@ class StudipTimesheet extends StudIPPlugin implements SystemPlugin, JsonApiPlugi
 
         if ($this->isWorker($userId) || $GLOBALS['perm']->have_perm("root") || $this->isSupervisorOrAdmin($userId)) {
             PageLayout::addStylesheet($this->getPluginUrl() . '/dist/timesheet.css');
+            PageLayout::addStylesheet($this->getPluginUrl() . '/assets/css/studip-ui.css');
         }
 
         if ($this->isWorker($userId)) {

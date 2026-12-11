@@ -1,55 +1,489 @@
 <template>
     <div :class="['sui-field-group', { 'sui-field-group--disabled': disabled, 'sui-field-group--invalid': showError }]">
-
         <label v-if="label" :id="`${uuid}-label`" :for="`${uuid}-input`" class="sui-input-label">
             {{ label }}
             <span v-if="isRequired" class="sui-field-required" aria-hidden="true">*</span>
         </label>
 
         <div class="sui-datetime-container">
-            <PrimeDatePicker :id="`${uuid}-input`" v-model="model" :dateFormat="computedDateFormat" :view="viewMode"
-                :selectionMode="selectionMode" :maxDateCount="maxDateCount" :showTime="includeTime" :timeOnly="timeOnly"
-                :hourFormat="hourFormat" :stepHour="stepHour" :stepMinute="stepMinute" :stepSecond="stepSecond"
-                :showSeconds="showSeconds" :minDate="minDate" :maxDate="maxDate" :disabledDates="disabledDates"
-                :disabledDays="disabledDays" :disabled="disabled" :placeholder="computedPlaceholder" :unstyled="true"
-                :pt="ptConfig" v-bind="$attrs" :showButtonBar="isButtonBarVisible" :showIcon="showIcon" :numberOfMonths="numberOfMonths"
-                :showWeek="showWeek" iconDisplay="input" :showClear="clearable" @input="clearErrorOnInput">
+            <SuiPopover
+                ref="popoverRef"
+                placement="bottom-start"
+                :with-arrow="false"
+                :unstyled="true"
+                :aria-label="label || 'Datum und Uhrzeit wählen'"
+            >
+                <template #anchor="{ isOpen, toggle }">
+                    <div :class="['sui-datetime-picker sui-input-wrapper', { 'is-clearable': clearable && hasValue }]">
+                        <input
+                            :id="`${uuid}-input`"
+                            v-model="inputText"
+                            type="text"
+                            role="combobox"
+                            aria-haspopup="dialog"
+                            class="sui-input sui-datetime-input"
+                            :placeholder="computedPlaceholder"
+                            :disabled="disabled"
+                            :readonly="mode === 'time' || selectionMode === 'range' || selectionMode === 'multiple'"
+                            :aria-expanded="isOpen ? 'true' : 'false'"
+                            :aria-controls="isOpen ? popoverRef?.popoverId : undefined"
+                            :aria-labelledby="label ? `${uuid}-label` : undefined"
+                            :aria-describedby="hint ? `${uuid}-hint` : undefined"
+                            :aria-required="isRequired ? 'true' : undefined"
+                            v-bind="$attrs"
+                            @click="onInputClick(toggle)"
+                            @change="onManualChange"
+                            @keydown.down.prevent="openPanel"
+                        />
 
-                <template #clearicon="{ clearCallback }">
-                    <SuiButton icon="decline" :icon-only="true" :icon-only-unstyled="true" size="normal"
-                        class="sui-datetime-input-clear-btn" @click.stop="handleClear(clearCallback)" />
-                </template>
-                <template #inputicon>
-                    <SuiIcon :shape="iconShape" size="16" class="sui-input-icon" />
+                        <SuiButton
+                            v-if="clearable && hasValue && !disabled"
+                            icon="decline"
+                            :icon-only="true"
+                            :icon-only-unstyled="true"
+                            size="normal"
+                            class="sui-datetime-input-clear-btn"
+                            @click.stop="onClearButtonClick"
+                        />
+
+                        <div v-if="showIcon" class="sui-datetime-input-adornments sui-datetime-input-adornments--main">
+                            <SuiIcon :shape="iconShape" size="16" class="sui-input-icon" />
+                        </div>
+                    </div>
                 </template>
 
-                <template #prevbutton="{ actionCallback }">
-                    <SuiButton iconOnlyUnstyled iconOnly icon="arr_1left" data-pc-group-section="navigator"
-                        class="sui-datetime-navigator" @click.prevent="actionCallback" />
-                </template>
-                <template #nextbutton="{ actionCallback }">
-                    <SuiButton iconOnlyUnstyled iconOnly icon="arr_1right" data-pc-group-section="navigator"
-                        class="sui-datetime-navigator" @click.prevent="actionCallback" />
-                </template>
-                <template #incrementicon>
-                    <SuiIcon shape="arr_1up" />
-                </template>
-                <template #decrementicon>
-                    <SuiIcon shape="arr_1down" />
-                </template>
+                <template #default="{ close }">
+                    <div :class="['sui-datetime-panel', { 'sui-datetime-panel--time-only': timeOnly }]">
+                        <div
+                            v-if="activeView === 'date' && !timeOnly"
+                            :class="['sui-datetime-calendar', { 'is-multi-month': calendars.length > 1 }]"
+                        >
+                            <div
+                                v-for="(cal, calIndex) in calendars"
+                                :key="`${cal.year}-${cal.month}`"
+                                class="sui-datetime-month-column"
+                            >
+                                <div class="sui-datetime-month-heading">
+                                    <SuiButton
+                                        v-if="calIndex === 0"
+                                        :icon-only-unstyled="true"
+                                        :icon-only="true"
+                                        icon="arr_1left"
+                                        data-pc-group-section="navigator"
+                                        class="sui-datetime-navigator"
+                                        @click.prevent="navigatePrevious"
+                                    />
 
-                <template #buttonbar="{ todayCallback, clearCallback }">
-                    <slot name="buttonbar" :today-callback="todayCallback" :clear-callback="clearCallback">
-                        <SuiButton v-if="showToday" variant="text" @click.prevent="todayCallback">
-                            Heute
-                        </SuiButton>
+                                    <div class="sui-datetime-month-heading-label">
+                                        <template v-if="calIndex === 0">
+                                            <button
+                                                type="button"
+                                                class="sui-datetime-select-link sui-datetime-select-link--month"
+                                                @click="activeView = 'month'"
+                                            >
+                                                {{ cal.monthLabel }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="sui-datetime-select-link sui-datetime-select-link--year"
+                                                @click="openYearPickerForDate(cal.year, cal.month)"
+                                            >
+                                                {{ cal.year }}
+                                            </button>
+                                        </template>
+                                        <template v-else>
+                                            <span class="sui-datetime-month-heading-static">
+                                                {{ cal.monthLabel }} {{ cal.year }}
+                                            </span>
+                                        </template>
+                                    </div>
 
-                        <SuiButton v-if="showClear" variant="text" @click.prevent="clearCallback">
-                            Leeren
-                        </SuiButton>
-                    </slot>
+                                    <SuiButton
+                                        v-if="calIndex === calendars.length - 1"
+                                        :icon-only-unstyled="true"
+                                        :icon-only="true"
+                                        icon="arr_1right"
+                                        data-pc-group-section="navigator"
+                                        class="sui-datetime-navigator"
+                                        @click.prevent="navigateNext"
+                                    />
+                                </div>
+
+                                <table
+                                    class="sui-datetime-table"
+                                    role="grid"
+                                    :aria-label="`${cal.monthLabel} ${cal.year}`"
+                                >
+                                    <thead class="sui-datetime-table-header">
+                                        <tr class="sui-datetime-tr">
+                                            <th
+                                                v-if="showWeek"
+                                                scope="col"
+                                                class="sui-datetime-th sui-datetime-th--week"
+                                            >
+                                                <span class="sui-datetime-table-week-header">KW</span>
+                                            </th>
+                                            <th
+                                                v-for="wd in weekdays"
+                                                :key="wd"
+                                                scope="col"
+                                                class="sui-datetime-th"
+                                            >
+                                                {{ wd }}
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="sui-datetime-table-body">
+                                        <tr
+                                            v-for="week in cal.weeks"
+                                            :key="week.weekNumber"
+                                            class="sui-datetime-tr"
+                                        >
+                                            <td
+                                                v-if="showWeek"
+                                                class="sui-datetime-td sui-datetime-td--week"
+                                            >
+                                                <span class="sui-datetime-kw">{{ week.weekNumber }}</span>
+                                            </td>
+                                            <td
+                                                v-for="day in week.days"
+                                                :key="day.date.toISOString()"
+                                                class="sui-datetime-td"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    :class="[
+                                                        'sui-datetime-day',
+                                                        {
+                                                            'is-today': day.isToday,
+                                                            'is-selected': day.isSelected,
+                                                            'is-range-start': day.isRangeStart,
+                                                            'is-range-end': day.isRangeEnd,
+                                                            'is-disabled': day.isDisabled,
+                                                            'is-other-month': day.isOtherMonth,
+                                                        },
+                                                    ]"
+                                                    :disabled="day.isDisabled"
+                                                    @click="onDaySelected(day, close)"
+                                                >
+                                                    {{ day.dayNumber }}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <template v-else-if="!timeOnly">
+                            <div class="sui-datetime-panel-header">
+                                <SuiButton
+                                    :icon-only-unstyled="true"
+                                    :icon-only="true"
+                                    icon="arr_1left"
+                                    data-pc-group-section="navigator"
+                                    class="sui-datetime-navigator"
+                                    @click.prevent="navigatePrevious"
+                                />
+
+                                <span class="sui-datetime-select-link sui-datetime-select-link--year">
+                                    <template v-if="activeView === 'month'">
+                                        {{ calendars[0]?.year }}
+                                    </template>
+                                    <template v-else>
+                                        {{ yearPageStart }} – {{ yearPageStart + 11 }}
+                                    </template>
+                                </span>
+
+                                <SuiButton
+                                    :icon-only-unstyled="true"
+                                    :icon-only="true"
+                                    icon="arr_1right"
+                                    data-pc-group-section="navigator"
+                                    class="sui-datetime-navigator"
+                                    @click.prevent="navigateNext"
+                                />
+                            </div>
+
+                            <div v-if="activeView === 'month'" class="sui-datetime-month-list">
+                                <button
+                                    v-for="m in monthItems"
+                                    :key="m.index"
+                                    type="button"
+                                    :class="[
+                                        'sui-datetime-month',
+                                        { 'is-selected': m.isSelected, 'is-disabled': m.isDisabled },
+                                    ]"
+                                    :disabled="m.isDisabled"
+                                    @click="onMonthSelected(m.index, close)"
+                                >
+                                    {{ m.label }}
+                                </button>
+                            </div>
+
+                            <div v-else-if="activeView === 'year'" class="sui-datetime-year-list">
+                                <button
+                                    v-for="y in yearItems"
+                                    :key="y.year"
+                                    type="button"
+                                    :class="[
+                                        'sui-datetime-year',
+                                        { 'is-selected': y.isSelected, 'is-disabled': y.isDisabled },
+                                    ]"
+                                    :disabled="y.isDisabled"
+                                    @click="onYearSelected(y.year, close)"
+                                >
+                                    {{ y.year }}
+                                </button>
+                            </div>
+                        </template>
+
+                        <div
+                            v-if="includeTime && selectionMode === 'range'"
+                            class="sui-datetime-range-time-pickers"
+                        >
+                            <div class="sui-datetime-range-time-section">
+                                <div class="sui-datetime-range-time-title">
+                                    Startzeit
+                                    <span v-if="rangeStartLabel" class="sui-datetime-range-time-date">
+                                        ({{ rangeStartLabel }})
+                                    </span>
+                                </div>
+                                <div class="sui-datetime-time-picker sui-datetime-time-picker--compact">
+                                    <div class="sui-datetime-time-unit sui-datetime-time-unit--hour">
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                            aria-label="Startstunde erhöhen"
+                                            @click="onTimeAdjusted('hour', 1, 'start')"
+                                        >
+                                            <SuiIcon shape="arr_1up" />
+                                        </button>
+                                        <span>{{ formattedHours }}</span>
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                            aria-label="Startstunde verringern"
+                                            @click="onTimeAdjusted('hour', -1, 'start')"
+                                        >
+                                            <SuiIcon shape="arr_1down" />
+                                        </button>
+                                    </div>
+
+                                    <span class="sui-datetime-time-separator">:</span>
+
+                                    <div class="sui-datetime-time-unit sui-datetime-time-unit--minute">
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                            aria-label="Startminute erhöhen"
+                                            @click="onTimeAdjusted('minute', 1, 'start')"
+                                        >
+                                            <SuiIcon shape="arr_1up" />
+                                        </button>
+                                        <span>{{ String(startTime.minutes).padStart(2, '0') }}</span>
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                            aria-label="Startminute verringern"
+                                            @click="onTimeAdjusted('minute', -1, 'start')"
+                                        >
+                                            <SuiIcon shape="arr_1down" />
+                                        </button>
+                                    </div>
+
+                                    <template v-if="showSeconds">
+                                        <span class="sui-datetime-time-separator">:</span>
+                                        <div class="sui-datetime-time-unit sui-datetime-time-unit--second">
+                                            <button
+                                                type="button"
+                                                class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                                aria-label="Startsekunde erhöhen"
+                                                @click="onTimeAdjusted('second', 1, 'start')"
+                                            >
+                                                <SuiIcon shape="arr_1up" />
+                                            </button>
+                                            <span>{{ String(startTime.seconds).padStart(2, '0') }}</span>
+                                            <button
+                                                type="button"
+                                                class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                                aria-label="Startsekunde verringern"
+                                                @click="onTimeAdjusted('second', -1, 'start')"
+                                            >
+                                                <SuiIcon shape="arr_1down" />
+                                            </button>
+                                        </div>
+                                    </template>
+
+                                    <span v-if="hourFormat === '12'" class="sui-datetime-ampm">{{ amPmPeriod }}</span>
+                                </div>
+                            </div>
+
+                            <div class="sui-datetime-range-time-section">
+                                <div class="sui-datetime-range-time-title">
+                                    Endzeit
+                                    <span v-if="rangeEndLabel" class="sui-datetime-range-time-date">
+                                        ({{ rangeEndLabel }})
+                                    </span>
+                                </div>
+                                <div class="sui-datetime-time-picker sui-datetime-time-picker--compact">
+                                    <div class="sui-datetime-time-unit sui-datetime-time-unit--hour">
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                            aria-label="Endstunde erhöhen"
+                                            @click="onTimeAdjusted('hour', 1, 'end')"
+                                        >
+                                            <SuiIcon shape="arr_1up" />
+                                        </button>
+                                        <span>{{ formattedEndHours }}</span>
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                            aria-label="Endstunde verringern"
+                                            @click="onTimeAdjusted('hour', -1, 'end')"
+                                        >
+                                            <SuiIcon shape="arr_1down" />
+                                        </button>
+                                    </div>
+
+                                    <span class="sui-datetime-time-separator">:</span>
+
+                                    <div class="sui-datetime-time-unit sui-datetime-time-unit--minute">
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                            aria-label="Endminute erhöhen"
+                                            @click="onTimeAdjusted('minute', 1, 'end')"
+                                        >
+                                            <SuiIcon shape="arr_1up" />
+                                        </button>
+                                        <span>{{ String(endTime.minutes).padStart(2, '0') }}</span>
+                                        <button
+                                            type="button"
+                                            class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                            aria-label="Endminute verringern"
+                                            @click="onTimeAdjusted('minute', -1, 'end')"
+                                        >
+                                            <SuiIcon shape="arr_1down" />
+                                        </button>
+                                    </div>
+
+                                    <template v-if="showSeconds">
+                                        <span class="sui-datetime-time-separator">:</span>
+                                        <div class="sui-datetime-time-unit sui-datetime-time-unit--second">
+                                            <button
+                                                type="button"
+                                                class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                                aria-label="Endsekunde erhöhen"
+                                                @click="onTimeAdjusted('second', 1, 'end')"
+                                            >
+                                                <SuiIcon shape="arr_1up" />
+                                            </button>
+                                            <span>{{ String(endTime.seconds).padStart(2, '0') }}</span>
+                                            <button
+                                                type="button"
+                                                class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                                aria-label="Endsekunde verringern"
+                                                @click="onTimeAdjusted('second', -1, 'end')"
+                                            >
+                                                <SuiIcon shape="arr_1down" />
+                                            </button>
+                                        </div>
+                                    </template>
+
+                                    <span v-if="hourFormat === '12'" class="sui-datetime-ampm">{{ endAmPmPeriod }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-else-if="includeTime" class="sui-datetime-time-picker">
+                            <div class="sui-datetime-time-unit sui-datetime-time-unit--hour">
+                                <button
+                                    type="button"
+                                    class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                    aria-label="Stunde erhöhen"
+                                    @click="onTimeAdjusted('hour', 1, 'start')"
+                                >
+                                    <SuiIcon shape="arr_1up" />
+                                </button>
+                                <span>{{ formattedHours }}</span>
+                                <button
+                                    type="button"
+                                    class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                    aria-label="Stunde verringern"
+                                    @click="onTimeAdjusted('hour', -1, 'start')"
+                                >
+                                    <SuiIcon shape="arr_1down" />
+                                </button>
+                            </div>
+
+                            <span class="sui-datetime-time-separator">:</span>
+
+                            <div class="sui-datetime-time-unit sui-datetime-time-unit--minute">
+                                <button
+                                    type="button"
+                                    class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                    aria-label="Minute erhöhen"
+                                    @click="onTimeAdjusted('minute', 1, 'start')"
+                                >
+                                    <SuiIcon shape="arr_1up" />
+                                </button>
+                                <span>{{ String(startTime.minutes).padStart(2, '0') }}</span>
+                                <button
+                                    type="button"
+                                    class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                    aria-label="Minute verringern"
+                                    @click="onTimeAdjusted('minute', -1, 'start')"
+                                >
+                                    <SuiIcon shape="arr_1down" />
+                                </button>
+                            </div>
+
+                            <template v-if="showSeconds">
+                                <span class="sui-datetime-time-separator">:</span>
+                                <div class="sui-datetime-time-unit sui-datetime-time-unit--second">
+                                    <button
+                                        type="button"
+                                        class="sui-datetime-time-btn sui-datetime-time-btn--inc"
+                                        aria-label="Sekunde erhöhen"
+                                        @click="onTimeAdjusted('second', 1, 'start')"
+                                    >
+                                        <SuiIcon shape="arr_1up" />
+                                    </button>
+                                    <span>{{ String(startTime.seconds).padStart(2, '0') }}</span>
+                                    <button
+                                        type="button"
+                                        class="sui-datetime-time-btn sui-datetime-time-btn--dec"
+                                        aria-label="Sekunde verringern"
+                                        @click="onTimeAdjusted('second', -1, 'start')"
+                                    >
+                                        <SuiIcon shape="arr_1down" />
+                                    </button>
+                                </div>
+                            </template>
+
+                            <span v-if="hourFormat === '12'" class="sui-datetime-ampm">{{ amPmPeriod }}</span>
+                        </div>
+
+                        <div v-if="isButtonBarVisible" class="sui-datetime-buttonbar">
+                            <slot
+                                name="buttonbar"
+                                :today-callback="() => onTodayClicked(close)"
+                                :clear-callback="() => onClearBarClicked(close)"
+                            >
+                                <SuiButton v-if="showToday" variant="text" @click.prevent="onTodayClicked(close)">
+                                    Heute
+                                </SuiButton>
+                                <SuiButton v-if="showClear" variant="text" @click.prevent="onClearBarClicked(close)">
+                                    Leeren
+                                </SuiButton>
+                            </slot>
+                        </div>
+                    </div>
                 </template>
-            </PrimeDatePicker>
+            </SuiPopover>
+
             <span v-if="showError" :id="`${uuid}-error`" class="sui-input-error-message">
                 {{ internalError }}
             </span>
@@ -63,18 +497,21 @@
 <script setup>
 import { ref, computed, useId, inject, onMounted, onBeforeUnmount, useSlots } from 'vue';
 import * as v from 'valibot';
-import PrimeDatePicker from 'primevue/datepicker';
-import SuiIcon from './SuiIcon.vue';
+import SuiPopover from './SuiPopover.vue';
 import SuiButton from './SuiButton.vue';
+import SuiIcon from './SuiIcon.vue';
 
+import { useDatePicker } from './../../composables';
 
 defineOptions({
     name: 'SuiInputDateTime',
     isSuiFormField: true,
-    inheritAttrs: false
+    inheritAttrs: false,
 });
 
 const slots = useSlots();
+const emit = defineEmits(['change', 'input']);
+
 const props = defineProps({
     label: { type: String, default: '' },
     required: { type: Boolean, default: false },
@@ -83,7 +520,7 @@ const props = defineProps({
     rules: { type: [Object, Array], default: () => [] },
     baseSchema: {
         type: Function,
-        default: () => v.any() // Für flexible Typen (Date, Array, String) im DatePicker
+        default: () => v.any(),
     },
     placeholder: { type: String, default: '' },
     icon: { type: String, default: null },
@@ -92,48 +529,54 @@ const props = defineProps({
     mode: {
         type: String,
         default: 'date',
-        validator: (v) => ['date', 'datetime', 'time', 'month', 'year'].includes(v)
+        validator: (v) => ['date', 'datetime', 'time', 'month', 'year'].includes(v),
     },
-
     selectionMode: { type: String, default: 'single' },
     maxDateCount: { type: Number, default: null },
-
     stepHour: { type: Number, default: 1 },
     stepMinute: { type: Number, default: 5 },
     stepSecond: { type: Number, default: 1 },
     showSeconds: { type: Boolean, default: false },
     hourFormat: { type: String, default: '24' },
-
     minDate: { type: Date, default: null },
     maxDate: { type: Date, default: null },
-
     disabledDates: { type: Array, default: null },
     disabledDays: { type: Array, default: null },
-
     showToday: { type: Boolean, default: false },
     showClear: { type: Boolean, default: false },
-
     showWeek: { type: Boolean, default: true },
     numberOfMonths: { type: Number, default: 1 },
 });
 
 const uuid = useId();
+const popoverRef = ref(null);
 const model = defineModel({ type: [Date, Array, String], default: null });
+
 const internalError = ref('');
 const wasValidated = ref(false);
-const showError = computed(() => wasValidated.value && !!internalError.value);
+const showError = computed(() => wasValidated.value && Boolean(internalError.value));
 const isRequired = computed(() => props.required);
 
 const timeOnly = computed(() => props.mode === 'time');
 const includeTime = computed(() => props.mode === 'datetime' || props.mode === 'time');
-const viewMode = computed(() => {
-    if (props.mode === 'month') return 'month';
-    if (props.mode === 'year') return 'year';
-    return 'date';
-});
 
 const isButtonBarVisible = computed(() => {
-    return props.showToday || props.showClear || !!slots.buttonbar;
+    return props.showToday || props.showClear || Boolean(slots.buttonbar);
+});
+
+const formatShortDate = (d) => {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+const rangeStartLabel = computed(() => {
+    if (props.selectionMode !== 'range' || !Array.isArray(model.value)) return '';
+    return formatShortDate(model.value[0]);
+});
+
+const rangeEndLabel = computed(() => {
+    if (props.selectionMode !== 'range' || !Array.isArray(model.value)) return '';
+    return formatShortDate(model.value[1]);
 });
 
 const computedPlaceholder = computed(() => {
@@ -143,13 +586,11 @@ const computedPlaceholder = computed(() => {
 
         if (start && end) {
             const options = { day: '2-digit', month: '2-digit', year: 'numeric' };
-
             if (props.mode === 'datetime') {
                 options.hour = '2-digit';
                 options.minute = '2-digit';
                 if (props.showSeconds) options.second = '2-digit';
             }
-
             return `${start.toLocaleDateString('de-DE', options)} - ${end.toLocaleDateString('de-DE', options)}`;
         }
         return 'Startdatum - Enddatum';
@@ -162,97 +603,41 @@ const computedPlaceholder = computed(() => {
     if (props.mode === 'year') return 'JJJJ';
     return 'TT.MM.JJJJ';
 });
-const computedDateFormat = computed(() => {
-    if (props.mode === 'month') return 'mm.yy';
-    if (props.mode === 'year') return 'yy';
-    return 'dd.mm.yy';
-});
 
 const iconShape = computed(() => {
-    if (props.icon) {
-        return props.icon;
-    }
-    if (timeOnly.value) {
-        return 'date';
-    }
+    if (props.icon) return props.icon;
+    if (timeOnly.value) return 'date';
     return 'schedule2';
 });
 
-const ptConfig = computed(() => ({
-    root: { class: 'sui-datetime-picker sui-input-wrapper' },
-    pcInputText: {
-        root: {
-            class: 'sui-input sui-datetime-input',
-            'aria-labelledby': props.label ? `${uuid}-label` : undefined,
-            'aria-describedby': props.hint ? `${uuid}-hint` : undefined,
-            'aria-required': props.required ? 'true' : undefined
-        }
-    },
-    inputIconContainer: {
-        class: 'sui-datetime-input-adornments sui-datetime-input-adornments--main'
-    },
-
-    panel: {
-        class: [
-            'sui-datetime-panel',
-            { 'sui-datetime-panel--time-only': timeOnly.value }
-        ]
-    },
-    header: { class: 'sui-datetime-panel-header' },
-    title: { class: 'sui-datetime-panel-title' },
-    selectMonth: { class: 'sui-datetime-select-link sui-datetime-select-link--month' },
-    selectYear: { class: 'sui-datetime-select-link sui-datetime-select-link--year' },
-
-    calendarContainer: {  class: 'sui-datetime-calendar' },
-    dayView: { class: 'sui-datetime-table' },
-    monthView: { class: 'sui-datetime-month-list' },
-    yearView: { class: 'sui-datetime-year-list' },
-
-    tableHeader: { class: 'sui-datetime-table-header' },
-    tableHeaderCell: { class: 'sui-datetime-th' },
-    tableBody: { class: 'sui-datetime-table-body' },
-    tableBodyRow: { class: 'sui-datetime-tr' },
-
-    weekHeaderLabel: { class: 'sui-datetime-table-week-header' },
-    weekHeader: { class: 'sui-datetime-th sui-datetime-th--week' },
-    weekNumber: { class: 'sui-datetime-td sui-datetime-td--week' },
-
-    dayCell: { class: 'sui-datetime-td' },
-
-    weekLabelContainer: { class: 'sui-datetime-kw' },
-
-    day: ({ context }) => ({
-        class: [
-            'sui-datetime-day',
-            { 'is-today': context.today },
-            { 'is-selected': context.selected },
-            { 'is-disabled': context.disabled },
-            { 'is-other-month': context.otherMonth }
-        ]
-    }),
-    month: ({ context }) => ({
-        class: [
-            'sui-datetime-month',
-            { 'is-selected': context.selected },
-            { 'is-disabled': context.disabled }
-        ]
-    }),
-    year: ({ context }) => ({
-        class: [
-            'sui-datetime-year',
-            { 'is-selected': context.selected },
-            { 'is-disabled': context.disabled }
-        ]
-    }),
-    timePicker: { class: 'sui-datetime-time-picker' },
-    hourPicker: { class: 'sui-datetime-time-unit sui-datetime-time-unit--hour' },
-    minutePicker: { class: 'sui-datetime-time-unit sui-datetime-time-unit--minute' },
-    secondPicker: { class: 'sui-datetime-time-unit sui-datetime-time-unit--second' },
-    pcIncrementButton: { root: { class: 'sui-datetime-time-btn sui-datetime-time-btn--inc' } },
-    pcDecrementButton: { root: { class: 'sui-datetime-time-btn sui-datetime-time-btn--dec' } },
-
-    buttonbar: { class: 'sui-datetime-buttonbar' },
-}));
+const {
+    weekdays,
+    activeView,
+    inputText,
+    yearPageStart,
+    startTime,
+    endTime,
+    formattedHours,
+    formattedEndHours,
+    amPmPeriod,
+    endAmPmPeriod,
+    calendars,
+    monthItems,
+    yearItems,
+    navigatePrevious,
+    navigateNext,
+    openYearPickerForDate,
+    selectDay,
+    selectMonth,
+    selectYear,
+    adjustTimeUnit,
+    selectToday,
+    clearSelection,
+    parseManualInput,
+} = useDatePicker(props, model, (eventName, payload) => {
+    emit(eventName, payload);
+    clearErrorOnChange();
+});
 
 const hasValue = computed(() => {
     if (!model.value) return false;
@@ -261,6 +646,11 @@ const hasValue = computed(() => {
 });
 
 const formContext = inject('SuiFormContext', null);
+
+const reset = () => {
+    internalError.value = '';
+};
+
 const validateField = () => {
     reset();
     if (!hasValue.value) {
@@ -287,22 +677,62 @@ const validateField = () => {
     }
 };
 
-const handleClear = (primevueClearCallback) => {
-    primevueClearCallback();
-    if (wasValidated.value) {
-        reset();
-        validateField();
-    }
-};
-
-const clearErrorOnInput = () => {
+const clearErrorOnChange = () => {
+    emit('input', model.value);
     if (wasValidated.value && validateField()) {
         reset();
     }
 };
 
-const reset = () => {
-    internalError.value = '';
+const openPanel = () => {
+    if (props.disabled) return;
+    if (props.mode === 'month') activeView.value = 'month';
+    else if (props.mode === 'year') activeView.value = 'year';
+    else activeView.value = 'date';
+    popoverRef.value?.open?.();
+};
+
+const onInputClick = (toggle) => {
+    if (props.disabled) return;
+    if (props.mode === 'month') activeView.value = 'month';
+    else if (props.mode === 'year') activeView.value = 'year';
+    else activeView.value = 'date';
+    toggle();
+};
+
+const onManualChange = () => {
+    parseManualInput();
+    clearErrorOnChange();
+};
+
+const onDaySelected = (dayItem, close) => {
+    selectDay(dayItem, close);
+};
+
+const onMonthSelected = (monthIndex, close) => {
+    selectMonth(monthIndex, close);
+};
+
+const onYearSelected = (year, close) => {
+    selectYear(year, close);
+};
+
+const onTimeAdjusted = (unit, delta, targetRole = 'start') => {
+    adjustTimeUnit(unit, delta, targetRole);
+};
+
+const onTodayClicked = (close) => {
+    selectToday(close);
+};
+
+const onClearBarClicked = (close) => {
+    clearSelection(close);
+    if (wasValidated.value) validateField();
+};
+
+const onClearButtonClick = () => {
+    clearSelection();
+    if (wasValidated.value) validateField();
 };
 
 const formInterface = {
@@ -316,12 +746,11 @@ const formInterface = {
         const el = document.getElementById(`${uuid}-input`);
         el?.focus();
     },
-    reset
+    reset,
 };
 
 onMounted(() => formContext?.registerField(formInterface));
 onBeforeUnmount(() => formContext?.unregisterField(formInterface));
-
 </script>
 
 <style lang="scss">
@@ -336,9 +765,45 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
 }
 
 .sui-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 43em;
+    margin-bottom: 1em;
+
     &--disabled {
         opacity: 0.6;
         pointer-events: none;
+    }
+
+    .sui-input-label {
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--color--font-primary);
+
+        .sui-field-required {
+            color: var(--color--danger, #b91c1c);
+            margin-left: 2px;
+        }
+    }
+
+    .sui-input-hint {
+        font-size: 12px;
+        color: var(--color--font-secondary);
+        margin-top: 2px;
+    }
+
+    .sui-input-error-message {
+        font-size: 12px;
+        color: var(--color--danger, #b91c1c);
+        margin-top: 2px;
+    }
+
+    &.sui-field-group--invalid {
+        .sui-input {
+            border-color: var(--color--danger, #b91c1c);
+            background-color: var(--color--danger-surface, #fef2f2);
+        }
     }
 }
 
@@ -385,7 +850,6 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         align-items: center;
         pointer-events: none;
         color: var(--color--font-secondary);
-
     }
 }
 
@@ -397,7 +861,7 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
     padding: 12px;
     margin-top: 4px;
     z-index: 1000;
-    width: max-content !important;
+    width: max-content;
     min-width: 256px;
     max-width: 100vw;
     box-sizing: border-box;
@@ -406,30 +870,20 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 12px;
         margin-bottom: 8px;
         padding-bottom: 8px;
         border-bottom: 1px solid var(--sui-dt-hover);
 
-        .sui-datetime-panel-title {
-            display: flex;
-            gap: 4px;
-
-            .sui-datetime-select-link {
-                background: none;
-                border: none;
-                padding: 4px;
-                min-width: unset;
-                aspect-ratio: auto;
-                font-weight: 700;
-                font-size: 14px;
-                color: var(--color--highlight);
-
-                &:hover:not(:disabled) {
-                    background: none;
-                    color: var(--color--highlight-hover);
-                    text-decoration: underline;
-                }
-            }
+        .sui-datetime-select-link {
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            min-width: unset;
+            aspect-ratio: auto;
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--color--highlight);
         }
 
         .sui-datetime-navigator {
@@ -445,18 +899,75 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
 
     .sui-datetime-calendar {
         display: flex;
-        gap: 32px;
-        flex-wrap: wrap;
-        justify-content: center;
+        flex-direction: row;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 24px;
+    }
+
+    .sui-datetime-month-column {
+        display: flex;
+        flex-direction: column;
+        min-width: 248px;
+    }
+
+    .sui-datetime-month-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 32px;
+        margin-bottom: 6px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--sui-dt-hover);
+
+        .sui-datetime-month-heading-label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            flex: 1;
+        }
+
+        .sui-datetime-select-link {
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--color--highlight);
+            cursor: pointer;
+
+            &:hover:not(:disabled) {
+                background: none;
+                color: var(--color--highlight-hover);
+                text-decoration: underline;
+            }
+        }
+
+        .sui-datetime-month-heading-static {
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--sui-dt-text);
+        }
+
+        .sui-datetime-navigator {
+            margin: 0;
+            justify-content: center;
+            align-items: center;
+
+            &:hover {
+                background: var(--sui-dt-hover);
+            }
+        }
     }
 }
 
-/* Die Kalender-Tabelle */
 .sui-datetime-table {
     width: 100%;
     border-collapse: collapse;
     border-spacing: 0 4px;
-    margin-top: 8px;
+    margin-top: 4px;
 
     .sui-datetime-th {
         font-size: 11px;
@@ -500,6 +1011,9 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         font-weight: 500;
         cursor: pointer;
         color: var(--sui-dt-text);
+        background: transparent;
+        border: none;
+        border-radius: 4px;
         transition: background-color 0.15s, color 0.15s;
 
         &:hover {
@@ -513,8 +1027,8 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         }
 
         &.is-selected {
-            background: var(--sui-dt-primary) !important;
-            color: #ffffff !important;
+            background: var(--sui-dt-primary);
+            color: #ffffff;
             font-weight: 600;
         }
 
@@ -528,6 +1042,42 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
             cursor: not-allowed;
             pointer-events: none;
         }
+    }
+}
+
+.sui-datetime-range-time-pickers {
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--sui-dt-border-light, #eaeaea);
+    padding-top: 10px;
+    margin-top: 12px;
+
+    .sui-datetime-range-time-section {
+        flex: 1 1 120px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .sui-datetime-range-time-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--sui-dt-text);
+        margin-bottom: 4px;
+    }
+
+    .sui-datetime-range-time-date {
+        font-weight: 500;
+        color: var(--sui-dt-text-secondary);
+    }
+
+    .sui-datetime-time-picker--compact {
+        border-top: none;
+        padding-top: 0;
+        margin-top: 0;
+        gap: 6px;
     }
 }
 
@@ -573,7 +1123,6 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
     margin-top: 0;
 }
 
-/* Monats- und Jahresauswahl-Raster */
 .sui-datetime-month-list,
 .sui-datetime-year-list {
     display: grid;
@@ -583,7 +1132,6 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
     margin-top: 8px;
 }
 
-/* Die einzelnen Kacheln (Monat / Jahr) */
 .sui-datetime-month,
 .sui-datetime-year {
     display: inline-flex;
@@ -592,6 +1140,8 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
     padding: 8px 4px;
     font-size: 13px;
     font-weight: 500;
+    border: none;
+    background: transparent;
     border-radius: 4px;
     cursor: pointer;
     color: var(--sui-dt-text);
@@ -602,8 +1152,8 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
     }
 
     &.is-selected {
-        background: var(--sui-dt-primary) !important;
-        color: #ffffff !important;
+        background: var(--sui-dt-primary);
+        color: #ffffff;
         font-weight: 600;
     }
 
@@ -629,50 +1179,8 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
     margin-top: 8px;
     border-top: 1px solid var(--sui-dt-border-light, #eaeaea);
 
-    &>button:only-child {
+    & > button:only-child {
         margin-left: auto;
-    }
-}
-
-
-
-/* duplicate!!! */
-
-.sui-field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-width: 43em;
-    margin-bottom: 1em;
-
-    .sui-input-label {
-        font-weight: 600;
-        font-size: 14px;
-        color: var(--color--font-primary);
-
-        .sui-field-required {
-            color: var(--color--danger, #b91c1c);
-            margin-left: 2px;
-        }
-    }
-
-    .sui-input-hint {
-        font-size: 12px;
-        color: var(--color--font-secondary);
-        margin-top: 2px;
-    }
-
-    .sui-input-error-message {
-        font-size: 12px;
-        color: var(--color--danger, #b91c1c);
-        margin-top: 2px;
-    }
-
-    &.sui-field-group--invalid {
-        .sui-input {
-            border-color: var(--color--danger, #b91c1c);
-            background-color: var(--color--danger-surface, #fef2f2);
-        }
     }
 }
 </style>

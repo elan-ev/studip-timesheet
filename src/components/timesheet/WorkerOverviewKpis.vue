@@ -3,7 +3,7 @@
         <SuiCard orientation="horizontal" subtitle="Geleistete Stunden" title="30,5 / 160 h">
             <template #visual>
                 <SuiProgressRing :value="30.5" :max="160" :size="48" :strokeWidth="4">
-                    <StudipIcon shape="date" :size="20" role="inactive" />
+                    <SuiIcon shape="date" :size="20" />
                 </SuiProgressRing>
             </template>
 
@@ -16,7 +16,7 @@
 
         <SuiCard orientation="horizontal" subtitle="Status Monatsblätter" title="Ausstehend">
             <template #visual>
-                <StudipIcon shape="exclaim" :size="48" role="attention" />
+                <SuiIcon shape="exclaim" :size="48"/>
             </template>
 
             <SuiChip label="Tutorium Datenbanksysteme" hex="#e1d5e8" />
@@ -28,7 +28,7 @@
         <SuiCard orientation="horizontal" subtitle="Urlaubstage" title="12 /30 Tage verfügbar">
             <template #visual>
                 <SuiProgressRing :value="18" :max="30" :size="48" :strokeWidth="4">
-                    <StudipIcon shape="schedule" :size="20" role="inactive" />
+                    <SuiIcon shape="schedule" :size="20"  />
                 </SuiProgressRing>
             </template>
 
@@ -41,7 +41,7 @@
                 <SuiCard orientation="horizontal" subtitle="Geleistete Stunden" title="28 / 40 h">
             <template #visual>
                 <SuiProgressRing :value="30.5" :max="160" :size="48" :strokeWidth="4">
-                    <StudipIcon shape="date" :size="20" role="inactive" />
+                    <SuiIcon shape="date" :size="20"  />
                 </SuiProgressRing>
             </template>
 
@@ -55,7 +55,7 @@
         <SuiCard orientation="horizontal" subtitle="Urlaubstage" title="28 /30 Tage verfügbar">
             <template #visual>
                 <SuiProgressRing :value="18" :max="30" :size="48" :strokeWidth="4">
-                    <StudipIcon shape="schedule" :size="20" role="inactive" />
+                    <SuiIcon shape="schedule" :size="20"  />
                 </SuiProgressRing>
             </template>
 
@@ -70,7 +70,7 @@
 
 <script setup>
 import SuiCard from '../ui/SuiCard.vue';
-import StudipIcon from '../ui/StudipIcon.vue';
+import SuiIcon from '../ui/SuiIcon.vue';
 import SuiProgressRing from '../ui/SuiProgressRing.vue';
 import SuiChip from '../ui/SuiChip.vue';
 </script>

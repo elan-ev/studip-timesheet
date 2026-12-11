@@ -27,7 +27,7 @@
                 />
                 <span class="sui-switch-slider">
                     <span class="sui-switch-knob">
-                        <StudipIcon :shape="isChecked ? activeIcon : inactiveIcon" size="12" />
+                        <SuiIcon :shape="isChecked ? activeIcon : inactiveIcon" size="12" />
                     </span>
                 </span>
             </span>
@@ -49,7 +49,7 @@
 
 <script setup>
 import { ref, computed, useId, inject, onMounted, onBeforeUnmount } from 'vue';
-import StudipIcon from './StudipIcon.vue';
+import SuiIcon from '../SuiIcon/SuiIcon.vue';
 
 defineOptions({ 
     name: 'SuiSwitch', 
@@ -113,12 +113,31 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
 </script>
 <style lang="scss">
 .sui-switch {
+    --sui-switch-gap: var(--comp-form-spacing-group-gap);
+    --sui-switch-padding-block: 4px;
+    --sui-switch-slider-width: 40px;
+    --sui-switch-slider-height: 20px;
+    --sui-switch-knob-size: 16px;
+    --sui-switch-knob-offset: 2px;
+    --sui-switch-knob-travel: 20px;
+    --sui-switch-focus-outline-width: var(--comp-form-border-width-focus);
+    --sui-switch-focus-outline-style: var(--comp-form-border-style-focus);
+    --sui-switch-focus-outline-color: var(--comp-form-color-outline-focus);
+    --sui-switch-focus-outline-offset: 2px;
+    --sui-switch-track-bg: var(--comp-form-color-text-subtle);
+    --sui-switch-track-checked-bg: var(--comp-form-color-border-focus);
+    --sui-switch-track-disabled-bg: var(--comp-form-color-bg-disabled);
+    --sui-switch-knob-bg: var(--comp-form-color-bg-field);
+    --sui-switch-label-color: var(--comp-form-color-text-label);
+    --sui-switch-label-size: var(--comp-form-text-size-default);
+    --sui-switch-transition: var(--comp-form-motion-effect);
+
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sui-switch-gap);
     cursor: pointer;
     user-select: none;
-    padding: 4px 0;
+    padding: var(--sui-switch-padding-block) 0;
 
     &--align-left {
         justify-content: space-between;
@@ -137,50 +156,47 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         border-width: 0;
 
         &:focus-visible + .sui-switch-slider {
-            outline: 2px solid var(--color--focus);
-            outline-offset: 2px;
+            outline: var(--sui-switch-focus-outline-width) var(--sui-switch-focus-outline-style) var(--sui-switch-focus-outline-color);
+            outline-offset: var(--sui-switch-focus-outline-offset);
         }
     }
 
     &-slider {
-        --sui-switch-width: 40px;
-        --sui-switch-height: 20px;
-
         position: relative;
         display: flex;
         align-items: center;
-        width: var(--sui-switch-width);
-        height: var(--sui-switch-height);
-        background-color: #e2e3e4;
-        border-radius: var(--sui-switch-height);
-        transition: background-color 0.2s ease-in-out;
+        width: var(--sui-switch-slider-width);
+        height: var(--sui-switch-slider-height);
+        background-color: var(--sui-switch-track-bg);
+        border-radius: var(--sui-switch-slider-height);
+        transition: background-color var(--sui-switch-transition);
         flex-shrink: 0;
 
         .sui-switch__native:checked + & {
-            background-color: #8bbd40;
+            background-color: var(--sui-switch-track-checked-bg);
         }
     }
 
     &-knob {
         position: absolute;
-        left: 2px;
-        width: 16px;
-        height: 16px;
-        background-color: #ffffff;
+        left: var(--sui-switch-knob-offset);
+        width: var(--sui-switch-knob-size);
+        height: var(--sui-switch-knob-size);
+        background-color: var(--sui-switch-knob-bg);
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: transform 0.2s ease-in-out;
+        transition: transform var(--sui-switch-transition);
 
         .sui-switch__native:checked + .sui-switch-slider & {
-            transform: translateX(20px);
+            transform: translateX(var(--sui-switch-knob-travel));
         }
     }
 
     &-label {
-        color: var(--color--font-primary);
-        font-size: 0.95rem;
+        color: var(--sui-switch-label-color);
+        font-size: var(--sui-switch-label-size);
     }
 
     &--disabled {
@@ -188,7 +204,11 @@ onBeforeUnmount(() => formContext?.unregisterField(formInterface));
         cursor: not-allowed;
 
         .sui-switch-slider {
-            background-color: #e2e3e4;
+            background-color: var(--sui-switch-track-disabled-bg);
+        }
+
+        .sui-switch__native:checked + .sui-switch-slider {
+            background-color: var(--sui-switch-track-disabled-bg);
         }
     }
 }

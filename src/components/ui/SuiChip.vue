@@ -4,14 +4,14 @@
         {{ label }}
         <button v-if="removable && !disabled" type="button" class="sui-chip--button-remove" @click="$emit('remove')"
             aria-label="Entfernen">
-            <studip-icon shape="decline" :size="14" role="clickable" :inline="true" />
+            <sui-icon shape="decline" :size="14" role="info_alt" :inline="true" />
         </button>
     </span>
 </template>
 
 <script setup>
-import { computed } from 'vue';
-import StudipIcon from './StudipIcon.vue';
+import { computed } from 'vue'
+import SuiIcon from './SuiIcon.vue';
 
 const props = defineProps({
     label: {
@@ -37,7 +37,7 @@ const props = defineProps({
     hex: {
         type: String,
         default: '',
-        validator: (value) => /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(value),
+        validator: (value) => value === '' || /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(value),
     },
 
     icon: {
